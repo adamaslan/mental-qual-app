@@ -2,10 +2,18 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --neon: #00e5ff;
+  --neon-dim: #00e5ff33;
+  --neon-glow: 0 0 12px #00e5ff88, 0 0 30px #00e5ff33;
+  --pink: #ff2d78;
+  --pink-dim: #ff2d7822;
+}
+
 body {
   margin: 0;
-  background: #0a0a0f;
-  color: #e2e8f0;
+  background: #000;
+  color: #e8e8e8;
   font-family: system-ui, 'Segoe UI', sans-serif;
 }
 
@@ -13,3 +21,19 @@ body {
   width: 100%;
   min-height: 100vh;
 }
+
+/* Neon text glow utility */
+.neon-text {
+  color: var(--neon);
+  text-shadow: var(--neon-glow);
+}
+
+.neon-border {
+  border-color: var(--neon);
+  box-shadow: 0 0 8px #00e5ff44;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: #111; }
+::-webkit-scrollbar-thumb { background: #333; border-radius: 2px; }
