@@ -1,24 +1,89 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import * as d3 from 'd3';
 import { NODES, EDGES, CLUSTER_LABELS } from '../data/graphData';
 import { SYSTEMS } from '../data/philosophy';
 
-// Neon blue/white/pink palette — override per-node colors
-const SYSTEM_COLOR = '#00e5ff';
-const CONCEPT_FILL = '#ffffff12';
-const CONCEPT_STROKE = '#ffffff30';
-const EDGE_DEFAULT = '#ffffff0d';
-const EDGE_SYSTEM = '#00e5ff22';
-const CLUSTER_TEXT = '#ffffff18';
+const SYSTEM_COLOR  = '#00e5ff';
+const CONCEPT_FILL  = '#ffffff25';
+const CONCEPT_STROKE = '#ffffff65';
+const EDGE_DEFAULT  = '#ffffff2a';
+const EDGE_SYSTEM   = '#00e5ff50';
+const CLUSTER_TEXT  = '#ffffff28';
 
 export default function IdeaGraph({ highlightSystem, background }) {
-  const svgRef = useRef(null);
-  const [selected, setSelected] = useState(null);
+  const svgRef       = useRef(null);
+  const nodeGroupRef = useRef(null); // d3 selection of node <g> elements
+  const linkRef      = useRef(null); // d3 selection of link <line> elements
+  const [selected, setSelected]     = useState(null);
+  const [prevSelected, setPrevSelected] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
+
+  // Restore previous node to default concept styling
+  const restoreNode = useCallback((nodeData) => {
+    if (!nodeGroupRef.current || !nodeData || nodeData.type === 'system') return;
+    nodeGroupRef.current
+      .filter(d => d.id === nodeData.id)
+      .select('circle')
+      .attr('stroke', CONCEPT_STROKE)
+      .attr('stroke-width', 1)
+      .attr('filter', null)
+      .attr('fill', CONCEPT_FILL);
+  }, []);
+
+  // Highlight selected node neon blue
+  const highlightNode = useCallback((nodeData) => {
+    if (!nodeGroupRef.current || !nodeData || nodeData.type === 'system') return;
+    nodeGroupRef.current
+      .filter(d => d.id === nodeData.id)
+      .select('circle')
+      .attr('stroke', SYSTEM_COLOR)
+      .attr('stroke-width', 2)
+      .attr('filter', 'url(#glow)')
+      .attr('fill', '#00e5ff12');
+  }, []);
+
+  // Highlight edges connected to selected node
+  const highlightEdges = useCallback((nodeData) => {
+    if (!linkRef.current || !nodeData) return;
+    linkRef.current
+      .attr('stroke', d => {
+        const isConnected = d.source.id === nodeData.id || d.target.id === nodeData.id;
+        if (isConnected) return '#00e5ffcc';
+
+        const src = typeof d.source === 'object' ? d.source : d.source;
+        return src?.type === 'system' ? EDGE_SYSTEM : EDGE_DEFAULT;
+      })
+      .attr('stroke-width', d => {
+        const isConnected = d.source.id === nodeData.id || d.target.id === nodeData.id;
+        if (isConnected) return 2.5;
+
+        const src = typeof d.source === 'object' ? d.source : d.source;
+        return src?.type === 'system' ? 1.5 : 1;
+      })
+      .attr('stroke-opacity', d => {
+        const isConnected = d.source.id === nodeData.id || d.target.id === nodeData.id;
+        return isConnected ? 1 : 0.6;
+      });
+  }, []);
+
+  // Restore edges to default styling
+  const restoreEdges = useCallback(() => {
+    if (!linkRef.current) return;
+    linkRef.current
+      .attr('stroke', d => {
+        const src = typeof d.source === 'object' ? d.source : d.source;
+        return src?.type === 'system' ? EDGE_SYSTEM : EDGE_DEFAULT;
+      })
+      .attr('stroke-width', d => {
+        const src = typeof d.source === 'object' ? d.source : d.source;
+        return src?.type === 'system' ? 1.5 : 1;
+      })
+      .attr('stroke-opacity', 1);
+  }, []);
 
   useEffect(() => {
     const container = svgRef.current?.parentElement;
-    const width = container?.clientWidth || window.innerWidth;
+    const width  = container?.clientWidth  || window.innerWidth;
     const height = container?.clientHeight || window.innerHeight;
 
     const svgEl = d3.select(svgRef.current);
@@ -39,11 +104,10 @@ export default function IdeaGraph({ highlightSystem, background }) {
       svg.call(zoom);
       svg.call(zoom.transform, d3.zoomIdentity.translate(width / 2, height / 2).scale(0.6));
     } else {
-      // background mode — slightly zoomed out, no interaction
       g.attr('transform', `translate(${width / 2}, ${height / 2}) scale(0.5)`);
     }
 
-    const nodes = NODES.map(n => ({ ...n }));
+    const nodes    = NODES.map(n => ({ ...n }));
     const nodeById = {};
     nodes.forEach(n => { nodeById[n.id] = n; });
 
@@ -53,7 +117,6 @@ export default function IdeaGraph({ highlightSystem, background }) {
       target: nodeById[e.target],
     }));
 
-    // Cluster centers
     const clusterCenters = {
       unconscious:    { x: -520, y: -280 },
       transformation: { x:  320, y: -420 },
@@ -82,7 +145,7 @@ export default function IdeaGraph({ highlightSystem, background }) {
       });
     });
 
-    // Defs — glow filter
+    // Defs
     const defs = svg.append('defs');
     const filter = defs.append('filter').attr('id', 'glow').attr('x', '-50%').attr('y', '-50%').attr('width', '200%').attr('height', '200%');
     filter.append('feGaussianBlur').attr('stdDeviation', '4').attr('result', 'coloredBlur');
@@ -96,7 +159,7 @@ export default function IdeaGraph({ highlightSystem, background }) {
     feMerge2.append('feMergeNode').attr('in', 'coloredBlur');
     feMerge2.append('feMergeNode').attr('in', 'SourceGraphic');
 
-    // Links
+    // Links — brighter
     const link = g.append('g').selectAll('line')
       .data(links)
       .join('line')
@@ -110,21 +173,65 @@ export default function IdeaGraph({ highlightSystem, background }) {
       })
       .attr('stroke-opacity', 1);
 
+    // Save ref so highlight/restore callbacks can use it
+    linkRef.current = link;
+
     // Node groups
     const node = g.append('g').selectAll('g')
       .data(nodes)
       .join('g')
       .attr('cursor', background ? 'default' : 'pointer');
 
+    // Save ref so highlight/restore callbacks can use it
+    nodeGroupRef.current = node;
+
     if (!background) {
       node.call(d3.drag()
         .on('start', (e, d) => { if (!e.active) sim.alphaTarget(0.3).restart(); d.fx = d.x; d.fy = d.y; })
-        .on('drag', (e, d) => { d.fx = e.x; d.fy = e.y; })
-        .on('end', (e, d) => { if (!e.active) sim.alphaTarget(0); d.fx = null; d.fy = null; })
-      ).on('click', (e, d) => { e.stopPropagation(); setSelected(d); });
+        .on('drag',  (e, d) => { d.fx = e.x; d.fy = e.y; })
+        .on('end',   (e, d) => { if (!e.active) sim.alphaTarget(0); d.fx = null; d.fy = null; })
+      )
+      .on('click', (e, d) => {
+        e.stopPropagation();
+        setPrevSelected(prev => prev);
+        setSelected(prev => {
+          if (prev?.id === d.id) return null;
+          return d;
+        });
+      })
+      .on('mouseenter', function(e, d) {
+        if (d.type === 'concept') {
+          d3.select(this).select('circle')
+            .attr('stroke', '#00e5ff')
+            .attr('stroke-width', 2)
+            .attr('filter', 'url(#glow)')
+            .attr('fill', '#00e5ff12');
+        } else {
+          // System nodes — extra outer ring on hover
+          d3.select(this).select('circle')
+            .attr('r', 45);
+        }
+      })
+      .on('mouseleave', function(e, d) {
+        // Only restore if this node is not the selected one
+        setSelected(sel => {
+          if (sel?.id !== d.id) {
+            if (d.type === 'concept') {
+              d3.select(this).select('circle')
+                .attr('stroke', CONCEPT_STROKE)
+                .attr('stroke-width', 1)
+                .attr('filter', null)
+                .attr('fill', CONCEPT_FILL);
+            } else {
+              d3.select(this).select('circle').attr('r', 42);
+            }
+          }
+          return sel;
+        });
+      });
     }
 
-    // System nodes — neon blue circle with glow
+    // System nodes
     node.filter(d => d.type === 'system')
       .append('circle')
       .attr('r', 42)
@@ -133,31 +240,29 @@ export default function IdeaGraph({ highlightSystem, background }) {
       .attr('stroke-width', 2)
       .attr('filter', 'url(#glow)');
 
-    // System initials
     node.filter(d => d.type === 'system')
       .append('text')
       .text(d => d.label.slice(0, 2).toUpperCase())
       .attr('text-anchor', 'middle')
       .attr('dominant-baseline', 'central')
       .attr('fill', SYSTEM_COLOR)
-      .attr('font-size', '14px')
+      .attr('font-size', '17px')
       .attr('font-weight', '700')
       .attr('pointer-events', 'none')
       .attr('filter', 'url(#glow)');
 
-    // System labels below
     node.filter(d => d.type === 'system')
       .append('text')
       .text(d => d.label)
       .attr('text-anchor', 'middle')
       .attr('y', 58)
       .attr('fill', SYSTEM_COLOR)
-      .attr('font-size', '11px')
+      .attr('font-size', '13px')
       .attr('font-weight', '600')
       .attr('letter-spacing', '0.05em')
       .attr('pointer-events', 'none');
 
-    // Concept nodes — small white dots
+    // Concept nodes — brighter
     node.filter(d => d.type === 'concept')
       .append('circle')
       .attr('r', 14)
@@ -165,13 +270,12 @@ export default function IdeaGraph({ highlightSystem, background }) {
       .attr('stroke', CONCEPT_STROKE)
       .attr('stroke-width', 1);
 
-    // Concept labels
     node.filter(d => d.type === 'concept')
       .append('text')
       .attr('text-anchor', 'middle')
       .attr('y', 26)
-      .attr('fill', '#ffffff45')
-      .attr('font-size', '8px')
+      .attr('fill', '#ffffff55')
+      .attr('font-size', '10px')
       .attr('pointer-events', 'none')
       .each(function(d) {
         const parts = d.label.split(' / ');
@@ -181,7 +285,7 @@ export default function IdeaGraph({ highlightSystem, background }) {
         });
       });
 
-    // Highlighted system node (result) — pink ring
+    // Highlighted system result — pink ring
     if (highlightSystem) {
       node.filter(d => d.id === highlightSystem)
         .append('circle')
@@ -193,7 +297,7 @@ export default function IdeaGraph({ highlightSystem, background }) {
         .attr('filter', 'url(#glow-pink)');
     }
 
-    // Cluster text labels
+    // Cluster labels
     Object.entries(clusterCenters).forEach(([key, center]) => {
       const info = CLUSTER_LABELS[key];
       if (!info) return;
@@ -203,7 +307,7 @@ export default function IdeaGraph({ highlightSystem, background }) {
         .text(info.label.toUpperCase())
         .attr('text-anchor', 'middle')
         .attr('fill', CLUSTER_TEXT)
-        .attr('font-size', '9px')
+        .attr('font-size', '11px')
         .attr('letter-spacing', '3px')
         .attr('pointer-events', 'none');
     });
@@ -218,11 +322,22 @@ export default function IdeaGraph({ highlightSystem, background }) {
     });
 
     sim.alpha(1).restart();
-    // Pre-warm layout
     for (let i = 0; i < 200; i++) sim.tick();
 
     return () => sim.stop();
   }, [highlightSystem, background]);
+
+  // Apply/remove highlight whenever selection changes
+  useEffect(() => {
+    if (prevSelected?.id !== selected?.id) {
+      restoreNode(prevSelected);
+      restoreEdges();
+    }
+    highlightNode(selected);
+    highlightEdges(selected);
+    setPrevSelected(selected);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected]);
 
   const searchResults = searchTerm.length > 1
     ? NODES.filter(n => n.label.toLowerCase().includes(searchTerm.toLowerCase()))
@@ -231,6 +346,10 @@ export default function IdeaGraph({ highlightSystem, background }) {
   if (background) {
     return <svg ref={svgRef} className="w-full h-full" />;
   }
+
+  // Find full node data from NODES (has description) even if `selected` is the sim copy
+  const selectedFull = selected ? NODES.find(n => n.id === selected.id) : null;
+  const sysDef = selectedFull?.type === 'system' ? SYSTEMS.find(s => s.id === selectedFull.id) : null;
 
   return (
     <div className="relative w-full h-screen overflow-hidden" style={{ background: '#000' }}>
@@ -245,17 +364,13 @@ export default function IdeaGraph({ highlightSystem, background }) {
           IDEA GRAPH
         </span>
         <input
-          className="max-w-xs rounded-lg px-3 py-1.5 text-sm outline-none flex-1"
-          style={{
-            background: '#ffffff08',
-            border: '1px solid #ffffff18',
-            color: '#fff',
-          }}
+          className="max-w-xs rounded-lg px-3 py-1.5 outline-none flex-1"
+          style={{ background: '#ffffff08', border: '1px solid #ffffff18', color: '#fff', fontSize: '14px' }}
           placeholder="Search concepts..."
           value={searchTerm}
           onChange={e => setSearchTerm(e.target.value)}
         />
-        <span className="text-xs text-white/20 hidden sm:block">Scroll to zoom · Drag nodes · Click to inspect</span>
+        <span className="text-white hidden sm:block" style={{ fontSize: '10px' }}>Scroll to zoom · Drag nodes · Click to inspect</span>
       </div>
 
       {/* Search dropdown */}
@@ -273,9 +388,7 @@ export default function IdeaGraph({ highlightSystem, background }) {
             >
               {n.label}
               {n.cluster && (
-                <span className="ml-2 text-[10px] text-white/25">
-                  {CLUSTER_LABELS[n.cluster]?.label}
-                </span>
+                <span className="ml-2 text-[10px] text-white/25">{CLUSTER_LABELS[n.cluster]?.label}</span>
               )}
             </button>
           ))}
@@ -283,40 +396,100 @@ export default function IdeaGraph({ highlightSystem, background }) {
       )}
 
       {/* Detail panel */}
-      {selected && (
+      {selectedFull && (
         <div
-          className="absolute top-16 right-4 w-76 rounded-xl p-5 z-20 shadow-2xl"
-          style={{ background: '#0a0a0a', border: '1px solid #00e5ff22', width: '300px' }}
+          className="absolute top-16 right-4 rounded-xl p-5 z-20 shadow-2xl overflow-y-auto"
+          style={{
+            background: '#0a0a0a',
+            border: '1px solid #00e5ff33',
+            width: '320px',
+            maxHeight: 'calc(100vh - 100px)',
+          }}
         >
           <div className="flex justify-between items-start mb-3">
             <div>
               <div className="text-xs uppercase tracking-wide mb-1 text-white/30">
-                {selected.type === 'system' ? 'Belief System' : CLUSTER_LABELS[selected.cluster]?.label || 'Concept'}
+                {selectedFull.type === 'system'
+                  ? 'Belief System'
+                  : CLUSTER_LABELS[selectedFull.cluster]?.label || 'Concept'}
               </div>
-              <h3 className="font-bold text-white text-base leading-tight">{selected.label}</h3>
+              <h3 className="font-bold text-white text-base leading-tight">
+                {selectedFull.title || selectedFull.label}
+              </h3>
             </div>
             <button
               onClick={() => setSelected(null)}
-              className="text-white/25 hover:text-white text-xl leading-none ml-3"
+              className="text-white/25 hover:text-white text-xl leading-none ml-3 flex-shrink-0"
             >×</button>
           </div>
 
-          {selected.type === 'system' && (
-            <p className="text-xs text-white/45 leading-relaxed">
-              {SYSTEMS.find(s => s.id === selected.id)?.description}
-            </p>
+          {/* System node detail */}
+          {selectedFull.type === 'system' && (
+            <>
+              <p className="text-xs text-white/55 leading-relaxed mb-3">
+                {selectedFull.description || sysDef?.description}
+              </p>
+              {selectedFull.keyTerms?.length > 0 && (
+                <div>
+                  <div className="text-xs text-white/25 uppercase tracking-wide mb-2">Key Terms</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedFull.keyTerms.map((t, i) => (
+                      <span
+                        key={i}
+                        className="text-[10px] px-2 py-0.5 rounded-full"
+                        style={{ background: '#00e5ff10', border: '1px solid #00e5ff30', color: '#00e5ffcc' }}
+                      >
+                        {t}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
           )}
 
-          {selected.type === 'concept' && (
+          {/* Concept node detail */}
+          {selectedFull.type === 'concept' && (
             <>
-              <div className="mt-3">
+              {/* Full connection description */}
+              {selectedFull.body && (
+                <p className="text-xs text-white/60 leading-relaxed mb-4">{selectedFull.body}</p>
+              )}
+
+              {/* Per-system key terms */}
+              {selectedFull.terms && Object.keys(selectedFull.terms).length > 0 && (
+                <div className="mb-4">
+                  <div className="text-xs text-white/25 uppercase tracking-wide mb-2">Key Terms</div>
+                  <div className="space-y-1.5">
+                    {Object.entries(selectedFull.terms).map(([sys, def]) => (
+                      <div key={sys}>
+                        <span className="text-[10px] font-semibold" style={{ color: '#00e5ffaa' }}>{sys}: </span>
+                        <span className="text-[10px] text-white/45">{def}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Contrast note */}
+              {selectedFull.contrast && (
+                <div
+                  className="text-[10px] leading-relaxed rounded-lg p-2.5 mb-4"
+                  style={{ background: '#ff2d7808', border: '1px solid #ff2d7820', color: '#ff2d78aa' }}
+                >
+                  <span className="font-semibold">Contrast: </span>{selectedFull.contrast}
+                </div>
+              )}
+
+              {/* Connected systems */}
+              <div className="mb-3">
                 <div className="text-xs text-white/25 uppercase tracking-wide mb-2">Connected to</div>
                 <div className="flex flex-wrap gap-1.5">
                   {EDGES
-                    .filter(e => e.source === selected.id || e.target === selected.id)
+                    .filter(e => e.source === selectedFull.id || e.target === selectedFull.id)
                     .map((e, i) => {
-                      const otherId = e.source === selected.id ? e.target : e.source;
-                      const other = NODES.find(n => n.id === otherId);
+                      const otherId = e.source === selectedFull.id ? e.target : e.source;
+                      const other   = NODES.find(n => n.id === otherId);
                       if (!other) return null;
                       return (
                         <span
@@ -324,7 +497,7 @@ export default function IdeaGraph({ highlightSystem, background }) {
                           className="text-xs px-2 py-0.5 rounded-full border"
                           style={{
                             borderColor: other.type === 'system' ? '#00e5ff44' : '#ffffff15',
-                            color: other.type === 'system' ? '#00e5ff' : '#ffffff50',
+                            color:       other.type === 'system' ? '#00e5ff'   : '#ffffff50',
                           }}
                         >
                           {other.label}
@@ -333,11 +506,13 @@ export default function IdeaGraph({ highlightSystem, background }) {
                     })}
                 </div>
               </div>
-              <div className="mt-3">
+
+              {/* Edge labels */}
+              <div>
                 <div className="text-xs text-white/25 uppercase tracking-wide mb-2">Connections</div>
                 <div className="space-y-1">
                   {EDGES
-                    .filter(e => (e.source === selected.id || e.target === selected.id) && e.label)
+                    .filter(e => (e.source === selectedFull.id || e.target === selectedFull.id) && e.label)
                     .map((e, i) => (
                       <div key={i} className="text-xs text-white/35">· {e.label}</div>
                     ))}
@@ -366,7 +541,7 @@ export default function IdeaGraph({ highlightSystem, background }) {
           <span style={{ color: '#ffffff30' }}>Systems</span>
         </div>
         <div className="flex items-center gap-2">
-          <div className="w-3 h-3 rounded-full" style={{ background: '#ffffff15', border: '1px solid #ffffff30' }} />
+          <div className="w-3 h-3 rounded-full" style={{ background: CONCEPT_FILL, border: `1px solid ${CONCEPT_STROKE}` }} />
           <span style={{ color: '#ffffff30' }}>Concepts</span>
         </div>
         {highlightSystem && (

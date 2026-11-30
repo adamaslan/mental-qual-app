@@ -44,22 +44,23 @@ export default function App() {
     );
   }
 
-  // Welcome — graph lives behind UI
+  // Welcome — graph in bordered box below content
   if (step === 'welcome') {
     return (
-      <div className="relative min-h-screen overflow-hidden">
-        {/* Graph as background */}
-        <div className="absolute inset-0 z-0 opacity-40 pointer-events-none">
-          <IdeaGraph background />
-        </div>
-        {/* Dark gradient overlay so text is readable */}
-        <div className="absolute inset-0 z-10 bg-gradient-to-b from-black/80 via-black/60 to-black/90 pointer-events-none" />
+      <div className="min-h-screen bg-black">
         {/* Content */}
-        <div className="relative z-20 flex flex-col items-center justify-center min-h-screen px-4 py-16">
+        <div className="flex flex-col items-center justify-center min-h-screen px-4 py-16">
           <Welcome
             onStart={(plan) => { setQuizPlan(plan); setStep(plan.phq9 ? 'phq9' : plan.gad7 ? 'gad7' : 'philosophy'); }}
             onGraphFull={() => setGraphFullScreen(true)}
           />
+        </div>
+
+        {/* Graph in bordered box */}
+        <div className="max-w-4xl mx-auto px-4 pb-16">
+          <div className="rounded-xl border border-white/20 overflow-hidden" style={{ height: '600px' }}>
+            <IdeaGraph background />
+          </div>
         </div>
       </div>
     );
@@ -72,20 +73,20 @@ export default function App() {
       <div className="border-b border-white/10 px-6 py-3 flex items-center justify-between">
         <button
           onClick={() => setStep('welcome')}
-          className="text-sm text-white/40 hover:text-white/80 transition"
+          className="text-sm text-white hover:text-white/80 transition"
         >
           ← Home
         </button>
-        <span className="text-xs text-white/30 uppercase tracking-widest">Mental Qualities Explorer</span>
+        <span className="text-xs text-white uppercase tracking-widest">Mental Qualities Explorer</span>
         <button
           onClick={() => setGraphFullScreen(true)}
-          className="text-xs border border-white/20 px-3 py-1.5 rounded-lg text-white/40 hover:text-[#00e5ff] hover:border-[#00e5ff44] transition"
+          className="text-xs border border-white/20 px-3 py-1.5 rounded-lg text-white hover:text-[#00e5ff] hover:border-[#00e5ff44] transition"
         >
           Graph ↗
         </button>
       </div>
 
-      <div className="max-w-3xl mx-auto px-4 py-10">
+      <div className="max-w-3xl mx-auto px-4 py-10 pb-96">
         {step === 'phq9' && (
           <>
             <StepHeader title="PHQ-9 · Depression Screening" tag="Clinical Assessment" />
@@ -189,13 +190,13 @@ function Welcome({ onStart, onGraphFull }) {
         <br />
         <span style={{ color: '#00e5ff', textShadow: '0 0 20px #00e5ff66' }}>Explorer</span>
       </h1>
-      <p className="text-white/40 text-sm mb-10 max-w-md mx-auto leading-relaxed">
+      <p className="text-white text-sm mb-10 max-w-md mx-auto leading-relaxed">
         Clinical mental health screening · philosophical self-discovery · an interactive map of 52 connections across 9 belief systems
       </p>
 
       {/* Quiz picker */}
       <div className="mb-4 text-left">
-        <p className="text-xs text-white/30 uppercase tracking-widest mb-3 text-center">Choose what you want to take</p>
+        <p className="text-xs text-white uppercase tracking-widest mb-3 text-center">Choose what you want to take</p>
         <div className="grid gap-3">
           {QUIZ_OPTIONS.map(opt => {
             const on = selected[opt.key];
@@ -222,8 +223,8 @@ function Welcome({ onStart, onGraphFull }) {
                   </div>
                   <span className="text-xl">{opt.icon}</span>
                   <div className="flex-1">
-                    <div className="font-semibold text-white text-sm">{opt.title} <span className="text-white/40 font-normal">· {opt.sub}</span></div>
-                    <div className="text-xs text-white/30 mt-0.5">{opt.desc}</div>
+                    <div className="font-semibold text-white text-sm">{opt.title} <span className="text-white font-normal">· {opt.sub}</span></div>
+                    <div className="text-xs text-white mt-0.5">{opt.desc}</div>
                   </div>
                 </div>
               </button>
@@ -258,7 +259,7 @@ function Welcome({ onStart, onGraphFull }) {
         </button>
       </div>
 
-      <p className="text-xs text-white/20 mt-6">
+      <p className="text-xs text-white mt-6">
         PHQ-9 and GAD-7 are screening tools only · not clinical diagnoses · call 988 if in crisis (US)
       </p>
     </div>
